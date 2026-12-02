@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character engine</title>
+<style>
+  :root {
+    --paper: #f4f3ee; --card: #fbfaf6; --ink: #131316; --rule: #d9d7cf; --quiet: #6b6a66;
+    --code: #16161b; --code-bar: #25252c; --code-text: #dcdce4; --code-quiet: #6f6f7d; --code-warm: #f0a070; --hot: #f0a13a;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; color: var(--ink); font: 13px/1.3 "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif; }
+  #app { position: relative; display: grid; grid-template-columns: minmax(230px, 33.4%) 1fr; grid-template-rows: minmax(0, 1fr); overflow: hidden; background: var(--paper); }
+  /*FRAME*/
+
+  #code { background: var(--code); display: grid; grid-template-rows: minmax(0, 56fr) minmax(0, 44fr); min-width: 0; min-height: 0; }
+  .pane { position: relative; overflow: hidden; }
+  .pane header { position: absolute; inset: 0 0 auto 0; z-index: 2; padding: 6px 12px; background: var(--code-bar); color: #c4c4cd; font: 12px var(--mono); }
+  .lines { position: relative; padding-top: 28px; transition: transform .22s cubic-bezier(.2, .8, .2, 1); font: 14px/23px var(--mono); color: var(--code-text); white-space: pre; }
+  .lines div { height: 23px; padding: 0 12px 0 22px; border-left: 3px solid transparent; overflow: hidden; }
+  .lines .hot { background: rgba(214, 140, 60, .32); border-left-color: var(--hot); }
+  .c { color: var(--code-quiet); }
+  .s, .n { color: var(--code-warm); }
+
+  #paper { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #panel { position: absolute; top: 14px; right: 14px; bottom: 60px; width: min(408px, 47%); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--ink); transform: translateX(calc(100% + 24px)); transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+  #panel.open { transform: none; }
+  .tabs { display: flex; border-bottom: 1px solid var(--ink); }
+  .tabs button { flex: 1; padding: 9px 4px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  .tabs button.on { background: var(--ink); color: #fff; }
+  .tabbody { position: relative; display: none; flex: 1; overflow-y: auto; padding: 0 12px 16px; }
+  .tabbody.on { display: block; }
+  h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 14px 0 8px; padding-top: 11px; border-top: 1px solid var(--ink); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  h4:first-child { margin-top: 0; border-top: 0; }
+  h4 small { color: var(--quiet); font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; text-align: right; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .grid.three { grid-template-columns: repeat(3, 1fr); }
+  .th { display: block; padding: 0 0 5px; border: 1px solid var(--rule); background: var(--paper); color: inherit; font: 11px/1.2 inherit; font-family: inherit; text-align: center; cursor: pointer; }
+  .th canvas { display: block; width: 100%; aspect-ratio: 1; margin-bottom: 4px; }
+  .th:hover { border-color: var(--ink); }
+  .th.on { outline: 3px solid var(--ink); outline-offset: -3px; }
+  .row { display: grid; grid-template-columns: 118px 1fr 46px; gap: 10px; align-items: center; height: 25px; }
+  .row.changed .name::after { content: " \2022"; color: #d8452e; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 3px; margin: 0; background: var(--ink); cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--ink); }
+  input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--ink); }
+
+  #transport { position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 5px; background: var(--card); border: 1px solid var(--ink); }
+  #transport button { min-width: 64px; padding: 7px 12px; border: 1px solid var(--ink); background: var(--card); color: inherit; font: inherit; cursor: pointer; }
+  #transport button:hover { background: var(--ink); color: #fff; }
+  #bar { position: relative; width: 190px; height: 13px; cursor: pointer; }
+  #bar::before, #bar i { content: ""; position: absolute; left: 0; top: 5px; height: 3px; }
+  #bar::before { right: 0; background: #cfcdc4; }
+  #bar i { width: 0; background: var(--ink); }
+  #clock, #hint { font-variant-numeric: tabular-nums; }
+  #hint { color: var(--quiet); }
+  .ended #hint, .driving #hint { display: none; }
+  #caption { position: absolute; left: 14px; bottom: 68px; max-width: 46%; padding: 8px 10px; background: var(--card); border: 1px solid var(--ink); font-size: 14px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .ended #caption { opacity: 1; }
+  .driving #caption { opacity: 0; }
+
+  #cursor { position: absolute; left: 0; top: 0; z-index: 5; width: 24px; height: 24px; opacity: 0; pointer-events: none; transition: transform .16s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+  #cursor svg { display: block; transform-origin: 3px 2px; }
+  #cursor.tap svg { animation: tap .22s .14s; }
+  @keyframes tap { 50% { transform: scale(.78); } }
+
+  #intro { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: #000; color: #e9e9ef; font: clamp(16px, 3vw, 38px) var(--mono); white-space: pre; }
+  #intro.gone { display: none; }
+  #intro span::after { content: ""; display: inline-block; width: .08em; height: 1.1em; margin-left: .08em; background: currentColor; vertical-align: -.18em; }
+
+  @media (max-width: 760px) {
+    #app { grid-template-columns: 1fr; grid-template-rows: 172px minmax(0, 1fr); }
+    #code { grid-template-rows: minmax(0, 1fr) 0; }
+    #panel { width: 54%; }
+    #hint, #bar { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lines, #panel, #cursor { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="code">
+    <section class="pane" id="pane-score"><header>score.js</header><div class="lines"></div></section>
+    <section class="pane" id="pane-engine"><header>engine/character.js</header><div class="lines"></div></section>
+  </aside>
+  <main id="paper">
+    <canvas id="stage"></canvas>
+    <section id="panel"><div class="tabs"></div></section>
+    <div id="caption">Your turn. Every thumbnail and slider writes one line of the score.</div>
+    <div id="transport">
+      <button id="play">Pause</button>
+      <div id="bar"><i></i></div>
+      <span id="clock"></span>
+      <span id="hint">Click anything to take over</span>
+    </div>
+    <div id="cursor"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M3 2l15 9-6.6 1.5L15 20l-3 1.4-3.6-7.4L3 18z" fill="#111" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg></div>
+  </main>
+  <div id="intro"><span></span></div>
+</div>
+<!--SCRIPTS-->
+</body>
+</html>

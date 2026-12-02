@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>engine check</title>
+<style>
+  body { margin: 0; background: #888; font: 11px ui-monospace, monospace; }
+  .grid { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; }
+  figure { margin: 0; background: #fff; }
+  figcaption { padding: 2px 4px; }
+  #err { color: #fff; background: #c00; white-space: pre-wrap; }
+</style>
+<div id="err"></div>
+<div class="grid" id="grid"></div>
+<script>
+  window.onerror = function (m, s, l) { document.getElementById('err').textContent += m + ' @' + (s || '').split('/').pop() + ':' + l + '\n'; };
+  var q = new URLSearchParams(location.search);
+  ['engine/core.js', 'engine/face.js', 'engine/rig.js', 'engine/character.js', 'engine/skins.js', 'engine/stage.js'].forEach(function (file) {
+    document.write('<script src="../src/' + file + '"><\/script>');
+  });
+</script>
+<script>
+  // ?mode=styles|poses|cast&kind=feel&who=&pose=&style=&size=&zoom=
+  var E = Engine, mode = q.get('mode') || 'styles', size = +q.get('size') || 300;
+  var who = q.get('who') || E.castOrder[0], pose = q.get('pose') || 'at-ease', style = q.get('style') || 'pencil';
+  function cell(label, S, st) {
+    var f = document.createElement('figure'), cv = document.createElement('canvas'), cap = document.createElement('figcaption');
+    cv.width = cv.height = size;
+    cap.textContent = label;
+    f.appendChild(cv); f.appendChild(cap);
+    document.getElementById('grid').appendChild(f);
+    try { E.thumb(cv, S, st, { lite: !!q.get('lite'), zoom: +q.get('zoom') || 1 }); } catch (e) { cap.textContent = label + ' ERR ' + e.message; cap.style.color = 'red'; document.getElementById('err').textContent += label + ': ' + e.stack + '\n'; }
+  }
+  if (mode === 'styles') E.skinOrder.forEach(function (n) { cell(n, E.still(who, pose, 2), n); });
+  if (mode === 'poses') E.poseOrder.filter(function (n) { return !q.get('kind') || E.poses[n].kind === q.get('kind'); }).forEach(function (n) { cell(n, E.still(who, n, 2), style); });
+  if (mode === 'cast') E.castOrder.forEach(function (n) { cell(n, E.still(n, pose, 2), style); });
+</script>

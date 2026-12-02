@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>perf</title>
+<script>
+  var q = new URLSearchParams(location.search);
+  ['engine/core.js', 'engine/face.js', 'engine/rig.js', 'engine/character.js', 'engine/skins.js', 'engine/stage.js'].forEach(function (file) {
+    document.write('<script src="../src/' + file + '"><\/script>');
+  });
+</script>
+<script>
+  // ?styles=a,b : average milliseconds to build one frame and to draw it, per style, on a 1700x1300 canvas
+  var E = Engine, cv = document.createElement('canvas'), out = {};
+  cv.width = 1700; cv.height = 1300;
+  var c = cv.getContext('2d'), S = E.still(E.castOrder[0], 'wave', 2), t0 = performance.now(), n = 40;
+  for (var i = 0; i < n; i++) E.build(S);
+  out.build = +((performance.now() - t0) / n).toFixed(2);
+  (q.get('styles') || 'pencil,storybook').split(',').forEach(function (style) {
+    var t1 = performance.now();
+    for (var i = 0; i < 12; i++) E.render(c, 1700, 1300, S, style, { t: 2 + i * 0.3, room: 0.52 });
+    c.getImageData(0, 0, 1, 1);
+    out[style] = +((performance.now() - t1) / 12).toFixed(1);
+  });
+  document.title = JSON.stringify(out);
+</script>
